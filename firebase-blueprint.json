@@ -1,0 +1,394 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Non-PII user role and display profile for panel team access control.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "role": {
+          "type": "string",
+          "description": "Access role assigned by admin",
+          "enum": ["admin", "mod", "pending"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document storing user email, readable only by the user or admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified user email address",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "Entry": {
+      "title": "Entry",
+      "description": "A recorded recharge amount success transaction.",
+      "type": "object",
+      "properties": {
+        "amount": {
+          "type": "number",
+          "description": "Positive recharge amount"
+        },
+        "worker": {
+          "type": "string",
+          "description": "Source worker identifier",
+          "maxLength": 64
+        },
+        "cid": {
+          "type": "string",
+          "description": "Client or correlation identifier",
+          "maxLength": 128
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID of the admin who recorded or synced the entry",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recordedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO timestamp when the recharge succeeded",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["amount", "worker", "cid", "createdBy", "recordedAt", "createdAt"]
+    },
+    "PanelSummary": {
+      "title": "PanelSummary",
+      "description": "Aggregated panel totals shared with authorized moderators and admins.",
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "number",
+          "description": "Cumulative total amount"
+        },
+        "today": {
+          "type": "number",
+          "description": "Today's total amount"
+        },
+        "month": {
+          "type": "number",
+          "description": "Current month's total amount"
+        },
+        "count": {
+          "type": "integer",
+          "description": "Total number of entries"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who updated the summary",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["total", "today", "month", "count", "updatedBy", "updatedAt"]
+    },
+    "HistorySnapshot": {
+      "title": "HistorySnapshot",
+      "description": "Bounded recent history snapshot under the main panel for authorized moderators.",
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "description": "Most recent recharge entries (max 200)"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who updated the snapshot",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["items", "updatedBy", "updatedAt"]
+    },
+    "PayoutRequest": {
+      "title": "PayoutRequest",
+      "description": "A moderator payout request awaiting admin approval or rejection.",
+      "type": "object",
+      "properties": {
+        "pct": {
+          "type": "number",
+          "description": "Deduction percentage between 0 and 100"
+        },
+        "amount": {
+          "type": "number",
+          "description": "Calculated payout amount (total minus pct%)"
+        },
+        "totalAtRequest": {
+          "type": "number",
+          "description": "Panel total when request was created"
+        },
+        "status": {
+          "type": "string",
+          "description": "Approval state",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "requestedBy": {
+          "type": "string",
+          "description": "UID of the requesting user",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestedByName": {
+          "type": "string",
+          "description": "Display name of the requesting user",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "decidedBy": {
+          "type": "string",
+          "description": "UID of the admin who approved or rejected the request",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server decision timestamp"
+        }
+      },
+      "required": [
+        "pct",
+        "amount",
+        "totalAtRequest",
+        "status",
+        "requestedBy",
+        "requestedByName",
+        "createdAt"
+      ]
+    },
+    "EndpointConfig": {
+      "title": "EndpointConfig",
+      "description": "Admin-only external GET endpoint configuration for optional worker sync.",
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "string",
+          "description": "External GET endpoint base URL",
+          "maxLength": 500
+        },
+        "key": {
+          "type": "string",
+          "description": "Optional shared secret for external endpoint",
+          "maxLength": 128
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who saved the settings",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["base", "key", "updatedBy", "updatedAt"]
+    },
+    "OneTimeNote": {
+      "title": "OneTimeNote",
+      "description": "Single-use note queued by admin and consumed once via the public GET endpoint.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Note content",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "seq": {
+          "type": "integer",
+          "description": "FIFO sequence number for ordered single-use delivery"
+        },
+        "status": {
+          "type": "string",
+          "description": "Consumption status",
+          "enum": ["pending", "consumed"]
+        },
+        "worker": {
+          "type": "string",
+          "description": "Optional target worker ID (1-100) for worker-specific delivery",
+          "maxLength": 64
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "UID or role of the admin who queued the note",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "consumedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when consumed once"
+        }
+      },
+      "required": ["text", "seq", "status", "createdBy", "createdAt"]
+    },
+    "ScheduledNote": {
+      "title": "ScheduledNote",
+      "description": "Note added via public GET endpoint and delivered once per configurable hour interval.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "Note content",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "seq": {
+          "type": "integer",
+          "description": "Ordering sequence number"
+        },
+        "worker": {
+          "type": "string",
+          "description": "Optional target worker ID (1-100) for worker-specific scheduled delivery",
+          "maxLength": 64
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Origin role/source (public or admin)",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "lastServedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last served by scheduled GET"
+        },
+        "serveCount": {
+          "type": "integer",
+          "description": "Number of times served on schedule"
+        }
+      },
+      "required": ["text", "seq", "createdBy", "createdAt", "serveCount"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles and RBAC roles"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated user PII (email)"
+    },
+    "/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/Entry" },
+      "description": "Individual recharge success transactions"
+    },
+    "/panels/{panelId}": {
+      "schema": { "$ref": "#/entities/PanelSummary" },
+      "description": "Aggregated panel totals document (main)"
+    },
+    "/panels/{panelId}/history/{snapshotId}": {
+      "schema": { "$ref": "#/entities/HistorySnapshot" },
+      "description": "Bounded recent history snapshot under main panel"
+    },
+    "/payoutRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PayoutRequest" },
+      "description": "Moderator payout requests and admin approvals"
+    },
+    "/settings/{configId}": {
+      "schema": { "$ref": "#/entities/EndpointConfig" },
+      "description": "Admin-only endpoint configuration"
+    },
+    "/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/OneTimeNote" },
+      "description": "Admin-queued one-time notes consumed once via GET endpoint"
+    },
+    "/scheduledNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/ScheduledNote" },
+      "description": "Separate scheduled notes added via GET and repeated every N hours"
+    }
+  }
+}
+

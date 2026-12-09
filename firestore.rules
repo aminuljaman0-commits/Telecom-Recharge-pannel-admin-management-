@@ -1,0 +1,402 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'aminuljaman0@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    function isApprovedMod() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'mod';
+    }
+
+    function isAuthorizedMember() {
+      return isAdmin() || isApprovedMod();
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints
+    // -------------------------------------------------------------------------
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        data.role in ['admin', 'mod', 'pending'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEntry(data) {
+      return data.keys().hasAll(['amount', 'worker', 'cid', 'createdBy', 'recordedAt', 'createdAt']) &&
+        data.keys().hasOnly(['amount', 'worker', 'cid', 'createdBy', 'recordedAt', 'createdAt']) &&
+        (data.amount is int || data.amount is float) && data.amount > 0 && data.amount <= 100000000 &&
+        data.worker is string && data.worker.size() <= 64 &&
+        data.cid is string && data.cid.size() <= 128 &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.recordedAt is string && data.recordedAt.size() >= 1 && data.recordedAt.size() <= 64 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPanelSummary(data) {
+      return data.keys().hasAll(['total', 'today', 'month', 'count', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['total', 'today', 'month', 'count', 'updatedBy', 'updatedAt']) &&
+        (data.total is int || data.total is float) && data.total >= 0 &&
+        (data.today is int || data.today is float) && data.today >= 0 &&
+        (data.month is int || data.month is float) && data.month >= 0 &&
+        data.count is int && data.count >= 0 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHistorySnapshot(data) {
+      return data.keys().hasAll(['items', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['items', 'updatedBy', 'updatedAt']) &&
+        data.items is list && data.items.size() <= 200 &&
+        (data.items.size() == 0 || (
+          data.items[0] is map &&
+          data.items[0].keys().hasAll(['id', 'amount', 'worker', 'cid', 'at']) &&
+          data.items[0].keys().hasOnly(['id', 'amount', 'worker', 'cid', 'at'])
+        )) &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayoutRequest(data) {
+      return data.keys().hasAll(['pct', 'amount', 'totalAtRequest', 'status', 'requestedBy', 'requestedByName', 'createdAt']) &&
+        data.keys().hasOnly(['pct', 'amount', 'totalAtRequest', 'status', 'requestedBy', 'requestedByName', 'createdAt', 'decidedBy', 'updatedAt']) &&
+        (data.pct is int || data.pct is float) && data.pct >= 0 && data.pct <= 100 &&
+        (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 100000000 &&
+        (data.totalAtRequest is int || data.totalAtRequest is float) && data.totalAtRequest >= 0 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.requestedBy is string && data.requestedBy.size() >= 1 && data.requestedBy.size() <= 128 && data.requestedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.requestedByName is string && data.requestedByName.size() >= 1 && data.requestedByName.size() <= 100 &&
+        data.createdAt is timestamp &&
+        (!('decidedBy' in data) || (data.decidedBy is string && data.decidedBy.size() >= 1 && data.decidedBy.size() <= 128 && data.decidedBy.matches('^[a-zA-Z0-9_\\-]+$'))) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidEndpointConfig(data) {
+      return data.keys().hasAll(['base', 'key', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['base', 'key', 'updatedBy', 'updatedAt']) &&
+        data.base is string && data.base.size() <= 500 &&
+        data.key is string && data.key.size() <= 128 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data) {
+      return data.keys().hasAll(['text', 'seq', 'status', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['text', 'seq', 'status', 'worker', 'createdBy', 'createdAt', 'consumedAt']) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+        (data.seq is int || data.seq is float) && data.seq >= 0 &&
+        data.status in ['pending', 'consumed'] &&
+        (!('worker' in data) || (data.worker is string && data.worker.size() <= 64 && data.worker.matches('^(|[1-9][0-9]?|100)$'))) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        (!('consumedAt' in data) || data.consumedAt is timestamp);
+    }
+
+    function isValidScheduledNote(data) {
+      return data.keys().hasAll(['text', 'seq', 'createdBy', 'createdAt', 'serveCount']) &&
+        data.keys().hasOnly(['text', 'seq', 'worker', 'createdBy', 'createdAt', 'lastServedAt', 'serveCount']) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+        (data.seq is int || data.seq is float) && data.seq >= 0 &&
+        (!('worker' in data) || (data.worker is string && data.worker.size() <= 64 && data.worker.matches('^(|[1-9][0-9]?|100)$'))) &&
+        data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp &&
+        data.serveCount is int && data.serveCount >= 0 &&
+        (!('lastServedAt' in data) || data.lastServedAt is timestamp);
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isVerified() && (isOwner(userId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId) &&
+        isVerified() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == userId &&
+        incoming().uid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isBootstrappedAdmin() && incoming().role == 'admin') ||
+          (!isBootstrappedAdmin() && incoming().role == 'pending')
+        );
+      allow update: if isValidId(userId) &&
+        isVerified() &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isValidId(userId) && isAdmin() && userId != request.auth.uid;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'info' && isVerified() && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isVerified() &&
+          isValidUserPrivateInfo(incoming()) &&
+          incoming().uid == userId &&
+          incoming().uid == request.auth.uid &&
+          incoming().email == request.auth.token.email &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'info' &&
+          isVerified() &&
+          isValidUserPrivateInfo(incoming()) &&
+          isOwner(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().email == request.auth.token.email &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      }
+    }
+
+    match /entries/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(entryId) &&
+        isVerified() &&
+        isValidEntry(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /panels/{panelId} {
+      allow get: if isValidId(panelId) && panelId == 'main' && isAuthorizedMember();
+      allow list: if false;
+      allow create: if isValidId(panelId) &&
+        panelId == 'main' &&
+        isVerified() &&
+        isValidPanelSummary(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(panelId) &&
+        panelId == 'main' &&
+        isVerified() &&
+        isValidPanelSummary(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['total', 'today', 'month', 'count', 'updatedBy', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if false;
+
+      match /history/{snapshotId} {
+        allow get: if isValidId(panelId) &&
+          isValidId(snapshotId) &&
+          panelId == 'main' &&
+          snapshotId == 'latest' &&
+          isAuthorizedMember() &&
+          exists(/databases/$(database)/documents/panels/$(panelId));
+        allow list: if false;
+        allow create: if isValidId(panelId) &&
+          isValidId(snapshotId) &&
+          panelId == 'main' &&
+          snapshotId == 'latest' &&
+          isVerified() &&
+          isValidHistorySnapshot(incoming()) &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/panels/$(panelId)) &&
+          isAdmin();
+        allow update: if isValidId(panelId) &&
+          isValidId(snapshotId) &&
+          panelId == 'main' &&
+          snapshotId == 'latest' &&
+          isVerified() &&
+          isValidHistorySnapshot(incoming()) &&
+          incoming().updatedBy == request.auth.uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['items', 'updatedBy', 'updatedAt']) &&
+          exists(/databases/$(database)/documents/panels/$(panelId)) &&
+          isAdmin();
+        allow delete: if false;
+      }
+    }
+
+    match /payoutRequests/{requestId} {
+      allow get: if isValidId(requestId) &&
+        isVerified() &&
+        (isAdmin() || (isApprovedMod() && existing().requestedBy == request.auth.uid));
+      allow list: if isVerified() &&
+        (isBootstrappedAdmin() || existing().requestedBy == request.auth.uid);
+      allow create: if isValidId(requestId) &&
+        isVerified() &&
+        isValidPayoutRequest(incoming()) &&
+        incoming().requestedBy == request.auth.uid &&
+        incoming().status == 'pending' &&
+        !('decidedBy' in incoming()) &&
+        !('updatedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        isAuthorizedMember();
+      allow update: if isValidId(requestId) &&
+        isVerified() &&
+        isValidPayoutRequest(incoming()) &&
+        incoming().requestedBy == existing().requestedBy &&
+        incoming().requestedByName == existing().requestedByName &&
+        incoming().pct == existing().pct &&
+        incoming().amount == existing().amount &&
+        incoming().totalAtRequest == existing().totalAtRequest &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status == 'pending' &&
+        incoming().status in ['approved', 'rejected'] &&
+        'decidedBy' in incoming() &&
+        incoming().decidedBy == request.auth.uid &&
+        'updatedAt' in incoming() &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'decidedBy', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    match /settings/{configId} {
+      allow get: if isValidId(configId) && configId == 'endpoint' && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(configId) &&
+        configId == 'endpoint' &&
+        isVerified() &&
+        isValidEndpointConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(configId) &&
+        configId == 'endpoint' &&
+        isVerified() &&
+        isValidEndpointConfig(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['base', 'key', 'updatedBy', 'updatedAt']) &&
+        isAdmin();
+      allow delete: if isValidId(configId) && configId == 'endpoint' && isAdmin();
+    }
+
+    match /notes/{noteId} {
+      allow get: if isValidId(noteId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(noteId) &&
+        isVerified() &&
+        isValidNote(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().status == 'pending' &&
+        !('consumedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(noteId) &&
+        isVerified() &&
+        isValidNote(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().text == existing().text &&
+        incoming().seq == existing().seq &&
+        incoming().createdAt == existing().createdAt &&
+        ((!('worker' in incoming()) && !('worker' in existing())) || ('worker' in incoming() && 'worker' in existing() && incoming().worker == existing().worker)) &&
+        existing().status == 'pending' &&
+        incoming().status == 'consumed' &&
+        'consumedAt' in incoming() &&
+        incoming().consumedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'consumedAt']) &&
+        isAdmin();
+      allow delete: if isValidId(noteId) && isAdmin();
+    }
+
+    match /scheduledNotes/{noteId} {
+      allow get: if isValidId(noteId) && isAdmin();
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(noteId) &&
+        isVerified() &&
+        isValidScheduledNote(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().serveCount == 0 &&
+        !('lastServedAt' in incoming()) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isValidId(noteId) &&
+        isVerified() &&
+        isValidScheduledNote(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().text == existing().text &&
+        incoming().seq == existing().seq &&
+        incoming().createdAt == existing().createdAt &&
+        ((!('worker' in incoming()) && !('worker' in existing())) || ('worker' in incoming() && 'worker' in existing() && incoming().worker == existing().worker)) &&
+        'lastServedAt' in incoming() &&
+        incoming().lastServedAt == request.time &&
+        incoming().serveCount == existing().serveCount + 1 &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['lastServedAt', 'serveCount']) &&
+        isAdmin();
+      allow delete: if isValidId(noteId) && isAdmin();
+    }
+  }
+}
